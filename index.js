@@ -5,23 +5,32 @@ require('dotenv').config();
 
 const app = express();
 
-// Menggunakan PORT dari Environment Variable (penting untuk Render)
+// Menggunakan PORT 5000 untuk lokal
 const PORT = process.env.PORT || 5000;
 
-// Konfigurasi Middleware
-app.use(cors()); // Mengizinkan akses dari frontend React/Netlify
-app.use(express.json()); // Membaca data JSON dari body request
+// --- KONFIGURASI CORS UNTUK LOKAL ---
+app.use(cors({
+  origin: [
+    'http://localhost:5173', // Alamat default Vite
+    'http://localhost:3000', // Alamat default Create React App
+    'https://satmata.netlify.app' // Tetap izinkan alamat produksi kamu
+  ],
+  methods: ['GET', 'POST', 'OPTIONS'],
+  allowedHeaders: ['Content-Type', 'Authorization'],
+  credentials: true
+}));
 
-// Inisialisasi Midtrans Snap
+app.use(express.json());
+
+// Inisialisasi Midtrans Snap (Mode Sandbox)
 const snap = new midtransClient.Snap({
-  isProduction: false, // Tetap false untuk mode Sandbox
+  isProduction: false,
   serverKey: process.env.MIDTRANS_SERVER_KEY
 });
 
-// Route Utama (Health Check)
-// Berguna untuk memastikan server menyala di dashboard Render
+// Route Utama untuk cek status server
 app.get('/', (req, res) => {
-  res.send('Server API SATMATA sedang berjalan...');
+  res.send('Server API SATMATA (Local Mode) sedang berjalan...');
 });
 
 // Endpoint untuk mendapatkan Snap Token
@@ -29,13 +38,10 @@ app.post('/api/payment', async (req, res) => {
   try {
     const { userId, email, tier, price } = req.body;
 
-    // Fallback harga jika tidak dikirim dari frontend
     const amount = price || 100000;
 
-    // Parameter Transaksi Midtrans
     const parameter = {
       "transaction_details": {
-        // Order ID unik: misal "SATMATA-PLUS-1714900000"
         "order_id": `SATMATA-${tier ? tier.toUpperCase() : 'SUB'}-${Date.now()}`,
         "gross_amount": amount
       },
@@ -50,24 +56,21 @@ app.post('/api/payment', async (req, res) => {
           "name": `Langganan SATMATA ${tier || 'Plus'}`
         }
       ],
-      // Informasi tambahan untuk database Anda nantinya
       "metadata": {
         "user_id": userId
       }
     };
 
-    // Meminta token ke server Midtrans
     const transaction = await snap.createTransaction(parameter);
 
-    console.log(`Token berhasil dibuat untuk User: ${userId}`);
+    console.log(`✅ Token berhasil dibuat untuk User: ${userId}`);
 
-    // Mengirim token kembali ke Frontend
     res.json({
       snap_token: transaction.token
     });
 
   } catch (error) {
-    console.error('Midtrans Error:', error.message);
+    console.error('❌ Midtrans Error:', error.message);
     res.status(500).json({
       error: 'Gagal memproses pembayaran',
       message: error.message
@@ -75,7 +78,6 @@ app.post('/api/payment', async (req, res) => {
   }
 });
 
-// Menjalankan Server
 app.listen(PORT, () => {
-  console.log(`Server SATMATA aktif di port ${PORT}`);
+  console.log(`🚀 Server SATMATA aktif di http://localhost:${PORT}`);
 });
